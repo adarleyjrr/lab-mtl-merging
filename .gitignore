@@ -1,0 +1,20 @@
+/.venv/
+.env
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+
+# Local data, run outputs and model weights
+/data/
+/datasets/
+/artifacts/
+/runs/
+/wandb/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx

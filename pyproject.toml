@@ -1,0 +1,14 @@
+[tool.pyright]
+include = ["src", "experiments", "tests"]
+extraPaths = ["src"]
+typeCheckingMode = "basic"
+pythonVersion = "3.12"
+
+[tool.ruff]
+target-version = "py312"
+include = ["*.py", "*.pyi", "*.ipynb"]
+extend-exclude = [".specify"]
+src = [".", "src"]
+
+[tool.ruff.lint]
+extend-select = ["I"]
