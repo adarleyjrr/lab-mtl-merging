@@ -1,0 +1,96 @@
+version: 1
+experts:
+  standard_detection: models/standard_detection.yaml
+  standard_presence: models/standard_presence.yaml
+  compact_detection: models/compact_detection.yaml
+  compact_presence: models/compact_presence.yaml
+source:
+  dataset: vapaau/LTDv2
+  revision: 4431e6229f60e934843f2780b4829ec6939f3b9b
+  files:
+    Train.json: 9a197d91cb2f86a4ddede6abaab1ceeeb07b1b53fa3e649350fd283e7d403096
+    Valid.json: 69dcb2841a429819ecec642848fb9c8cbccdb6314177bf2411fa5d0152acb9fa
+    frames.zip: c4e6f9346aa3b0fb6bafc01fe069b3b87a0b396753ef6da1f99c31fa2d54fa68
+  yolov8n: f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36
+split:
+  version: clip-stratified-v1
+  clip_seed: 42
+  sample_seed: 42
+  clip_divisor: 10
+  sample_divisor: 16
+  clips: 2965
+  # frames, positives, negatives, numeric ID fingerprint
+  expected:
+    pool: [296031, 128523, 167508, 20b3d5243f8fdcdb4295ca0e96c274130863d58c319c29687910c66e1ac6fb1d]
+    train: [18501, 8032, 10469, 32250ef8fc707f4dfe864b0c996c74fabe5e61432ecaca95b1fc0e03fa240c1b]
+    validation: [43850, 20457, 23393, b9149bd9f49159095d5809a28d1cb5016f66565fb873eb703fd4655b402d78d4]
+    test: [33268, 13449, 19819, e45c36c8cc4d8d3e5e082cb48784acdcb0eeb69018cdf86fcd8d15709c2b2476]
+start: {version: paired-v1, seed: 0}
+geometry: {version: letterbox-v1, stride: 32, fill: 114}
+validation:
+  version: ema-v1
+  geometry: rectangular
+  batch: 32
+  confidence: 0.001
+  nms: 0.7
+  cap: 300
+  threshold: 0.5
+matched:
+  version: square-v1
+  geometry: square
+  detection: 16
+  presence: 1
+paper:
+  version: rectangular-v1
+  geometry: rectangular
+  expert: standard_detection
+  batch: 16
+scoring:
+  version: native-v1
+  confidence: 0.2
+  nms: 0.3
+  cap: 300
+  threshold: 0.5
+  grid: [0.3, 0.4, 0.5, 0.6, 0.7]
+training:
+  seed: 0
+  deterministic: true
+  batch: 16
+  epochs: 300
+  patience: 100
+  freeze: 0
+  optimizer: SGD
+  nesterov: true
+  lr0: 0.01
+  lrf: 0.01
+  momentum: 0.937
+  weight_decay: 0.0005
+  nominal_batch: 64
+  warmup_epochs: 3
+  warmup_momentum: 0.8
+  warmup_bias_lr: 0.1
+  box: 7.5
+  cls: 0.5
+  dfl: 1.5
+  positive_cap: 100
+  amp: true
+augmentation:
+  hsv_h: 0.015
+  hsv_s: 0.7
+  hsv_v: 0.4
+  translate: 0.1
+  scale: 0.5
+  fliplr: 0.5
+  degrees: 0.0
+  shear: 0.0
+  perspective: 0.0
+  flipud: 0.0
+  mosaic: 0.0
+  mixup: 0.0
+  cutmix: 0.0
+  copy_paste: 0.0
+amp_check:
+  atol: 0.001
+  rtol: 0.01
+  component_atol: 0.001
+  component_rtol: 0.02

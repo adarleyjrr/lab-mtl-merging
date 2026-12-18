@@ -1,0 +1,9 @@
+profile: compact
+task: presence
+size: 160
+depth: 0.15
+width: 0.05
+activation: ReLU
+taps: [16, 32, 56]
+mixer: depthwise
+head: {hidden: 32, dropout: 0.2}

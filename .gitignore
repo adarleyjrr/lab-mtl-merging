@@ -18,3 +18,11 @@ __pycache__/
 *.ckpt
 *.safetensors
 *.onnx
+
+# Local environments and packaging
+venv/
+dist/
+build/
+*.egg-info/
+.env.*
+*.log

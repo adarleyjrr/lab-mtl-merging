@@ -1,0 +1,9 @@
+profile: standard
+task: presence
+size: 256
+depth: 0.33
+width: 0.25
+activation: SiLU
+taps: [64, 128, 256]
+mixer: dense
+head: {hidden: 32, dropout: 0.2}
