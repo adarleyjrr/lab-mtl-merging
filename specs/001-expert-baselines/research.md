@@ -229,3 +229,28 @@ Require finite values and elementwise
 unscaling and a completed optimizer step with finite parameters in both
 passes. A skipped update fails the check. Record discrepancies and block
 full runs on failure. Keep the CPU FP32 architecture tolerances unchanged.
+
+### Narval archive preparation (T045)
+
+The historical YOLO archive conversion on Narval reported 18,501 training
+frames (8,032 vehicle-positive), 43,850 validation frames (20,457 positive)
+and 33,268 test frames (13,449 positive). Each split matched the expected
+positive and negative counts. The converter skipped 0, 2 and 9 metadata
+files respectively and wrote three split TARs and an archive index.
+
+The operator's CPU preparation transcript reports a passing dependency check,
+runtime SHA-256 `0a84f42301d90173012974bd26a839cb4f4fcebb1754c2b5249a5699b4a2bd4f`
+and 2m05.941s elapsed for `prepare --from-yolo`. The operator verified the
+published inventory, all three manifest membership digests against the archive
+index, and the referenced backbone and initial checkpoint files. The recorded
+detection and presence backbone state digests agreed within each profile.
+
+| Profile | Initial backbone state SHA-256 |
+|---|---|
+| Standard | `2ac3de6b9e084823679ad350b1535ea9ae923199dab740d5946d8ee3f0637e2f` |
+| Compact | `86806f9966108c53f2bddb8de86b19eaad0e396dabe53e102dee69d2af98a8d2` |
+
+Archive-based preparation is complete. T045's independent public-release
+audit remains open. It uses numeric frame IDs for the remaining pool and
+three splits. Comparing these with archive membership requires mapping the
+archived filename stems to release IDs.
