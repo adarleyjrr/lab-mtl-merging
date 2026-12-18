@@ -1,0 +1,184 @@
+# Protocol decisions and evidence
+
+The reference is *Self-Expert Distillation for Realigning Merged Object
+Detection and Presence*, especially the sections on expert architecture,
+LTDv2 splits, training, evaluation and the compact ablation. Published
+numbers are comparison points. Recorded settings below come from model
+definitions, training arguments and evaluation summaries. Reconstructions
+are explicit choices for this experiment. None of the four runs has been
+executed here.
+
+## Scoring and preprocessing
+
+**Decision.** Share one [offline scorer](contracts/scoring.md) across
+profiles. Match the native AP definition and use the five recorded presence
+thresholds. Use square inputs for matched results, plus a standard detector
+pass with rectangular batching. Use the same square presence pass for both
+comparisons.
+
+**Evidence.** The paper specifies a 0.2 confidence filter and 0.3 NMS IoU.
+The recorded classifier sweep tested 0.3 through 0.7 in steps of 0.1.
+The native classifier used strict comparisons on sigmoid probabilities.
+Contemporaneous validation code implies rectangular training validation
+(batch 32), rectangular standalone detection (batch 16) and square standalone
+presence (batch 1). The standard reports establish 256 as the nominal size.
+They do not establish an evaluation revision, actual shapes, precision or
+device. The compact paper protocol used square 160 inputs.
+
+**Alternatives.** A 0.001 score floor with NMS at 0.6 and a 0.2 operating
+point admits extra predictions to AP. Score-first matching and the mean of
+101 sampled precisions can change AP again. Searching unique scores can
+raise maximum BA. Exclude all three substitutions. A square-only replay
+would leave the detector geometry difference unmeasured.
+
+## Architecture parity
+
+**Decision.** Build the [YOLOv8 backbone](https://github.com/ultralytics/ultralytics/blob/v8.4.82/ultralytics/cfg/models/v8/yolov8.yaml)
+through SPPF at layer 9. Scale channels up to multiples of eight. The five
+stage widths are 16/32/64/128/256 or 8/8/16/32/56. C2f repeat counts are
+1/2/2/1 or 1/1/1/1. Tap layers 4/6/9 at strides 8/16/32.
+
+- Project each tap with a 1×1 convolution to P4 width. Downsample P3 with
+  a dense 3×3 stride-2 convolution. Bilinearly align to P4 with
+  `align_corners=False`. Concatenate in tap order and use the profile mixer
+  from the [plan](plan.md). Each neck convolution uses no bias, then batch
+  normalization and the profile activation. Square maps end at 16×16 or 10×10.
+- Feed one map to [Detect](https://github.com/ultralytics/ultralytics/blob/v8.4.82/ultralytics/nn/modules/head.py)
+  with stride 16, one class, 16 bins, `legacy=False` and `end2end=False`.
+  Initialize detection biases after establishing stride. For presence use
+  global average pooling, linear to 32, profile activation, dropout 0.2 and
+  linear to one logit.
+
+**Evidence.** Count all parameters including fixed distribution weights,
+excluding buffers. The arithmetic below is independent of model construction.
+The standard totals match the recorded model summaries.
+
+| Profile | Backbone | One neck | Detector head | Presence head |
+|---|---:|---:|---:|---:|
+| Standard | 1,272,656 | 648,448 | 151,249 | 4,161 |
+| Compact | 62,960 | 16,992 | 62,641 | 1,089 |
+
+**Public parity test.** Before implementation comparisons, freeze a synthetic
+reference from an independent explicit assembly of pinned blocks and the
+operators above. Use CPU FP32 in evaluation mode, one RGB CHW ramp
+`(index % 251) / 250` in row-major order. In each convolution or linear
+kernel use flattened values `((index % 17) - 8) / (8 * sqrt(fan_in))`,
+bias 0.01, identity batch normalization state (epsilon 0.001), and preserve
+the fixed 0–15 distribution projection. Publish the generator and expected
+samples. Compare full taps, fused maps, raw class and box logits, decoded
+boxes and presence logits against that assembly with absolute and relative
+tolerances of 1e-5 each. Check both build orders, literal YAML selection,
+reload and inference fusion on a copy. Require identical shapes and finite
+outputs. Record discrepancies before changing any reference.
+
+**Alternatives.** The stock three-scale head and legacy classifier change
+the counts. Load exact YAML files as mappings, pass tap widths explicitly
+and scope activation and head settings to construction. Test for leakage
+into a subsequent stock model. Avoid global parser replacements and special
+non-affine normalization handling. Isolate any demonstrated integration
+workaround in the YOLO package with its own regression test.
+
+## Initialization
+
+**Decision.** Extract only layers 0–9 from the official COCO-pretrained
+[YOLOv8n weights](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8n.pt)
+for standard. The [release digest](https://api.github.com/repos/ultralytics/assets/releases/tags/v8.4.0)
+matches the reference file, SHA-256
+`f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36`.
+For compact, seed the CPU generator with 0 in an isolated RNG context,
+construct the compact detector once without pretrained weights, and save
+its backbone before training. This is a regenerated start.
+
+**Rationale and alternatives.** A requested seed or source filename cannot
+prove equality after trainer construction. Load each saved state strictly
+into both fresh backbones. Check the [state digest](data-model.md) after
+trainer setup, before the first training forward, against the source and
+its peer. Retain both complete starting models. Reject missing or mismatched
+keys, branch transfers and automatic weight downloads. Historical equality
+at that point cannot be independently verified.
+
+## Split reconstruction
+
+**Decision.** Use the [LTDv2 release](https://huggingface.co/datasets/vapaau/LTDv2/tree/4431e6229f60e934843f2780b4829ec6939f3b9b/data)
+by Parola et al. (2025), CC BY-NC 4.0. Verify release hashes. Join
+annotations to images before class filtering. Preserve annotated frames
+without vehicles as negatives. Exclude unannotated images and the official
+unlabeled test partition.
+
+1. Preserve all eligible `Valid.json` IDs. Group eligible `Train.json` images
+   by the complete POSIX parent directory of `file_name`. The recovered
+   conversion rule uses CPython 3.12
+   `random.Random(42).sample(sorted(clips), len(clips) // 10)`.
+   Reserve every frame of those 296 of 2,965 clips for test.
+2. **Proposed training reconstruction.** Partition the remaining 296,031
+   images by vehicle presence (128,523 positive and 167,508 negative).
+   Start a fresh `random.Random(42)`. In positive then negative order, call
+   `sample(sorted(ids), len(ids) // 16)` on numeric IDs without reseeding.
+   Combine the two samples. Training seed 0 is independent of split sampling.
+
+**Evidence.** The release annotations reproduce the labeled population
+of 373,149 and all [reference counts](plan.md)
+under this recipe. These SHA-256 values describe the reconstruction.
+Hash numerically sorted decimal image IDs, one ASCII ID per line with a
+final LF. Recompute from the exported split independently of the sampler.
+
+| Membership | SHA-256 |
+|---|---|
+| Remaining pool | `20b3d5243f8fdcdb4295ca0e96c274130863d58c319c29687910c66e1ac6fb1d` |
+| Proposed train | `32250ef8fc707f4dfe864b0c996c74fabe5e61432ecaca95b1fc0e03fa240c1b` |
+| Validation | `b9149bd9f49159095d5809a28d1cb5016f66565fb873eb703fd4655b402d78d4` |
+| Reconstructed test | `e45c36c8cc4d8d3e5e082cb48784acdcb0eeb69018cdf86fcd8d15709c2b2476` |
+
+The original training and validation partitions contain respectively 2,263
+and 354 redundant vehicle rows with identical frame ID and box coordinates.
+The [pinned label reader](https://github.com/ultralytics/ultralytics/blob/v8.4.82/ultralytics/data/utils.py)
+removes duplicate labels. Mirror this when scoring so that replay uses the
+same number of ground-truth objects. Frame membership is unaffected.
+
+**Alternatives.** Holding out frames independently could leak clips.
+Stratification preserves the published class balance at 1/16 sampling.
+The original training sampling method and seed are unknown. Without original
+ID manifests, matching counts cannot certify historical membership. If a
+manifest becomes available, compare exact sets and publish discrepancies
+before changing the recipe.
+
+## Training and selection
+
+**Decision.** Follow the [training table](plan.md). Derive training
+presence from surviving vehicle boxes after transforms. Use mean
+binary cross-entropy with logits and positive weight
+`min(100, negatives / positives)` when both labels occur, otherwise 1.
+Use the pinned detection loss on batches containing boxes and a
+graph-connected zero for a wholly negative detection batch. Keep negative
+images in mixed batches and all evaluation. Fail on non-finite losses.
+
+**Evidence.** Saved settings show square training, requested mixed
+precision and the listed augmentations. Validation used the task metric
+on EMA weights. The detector's unset validation confidence resolves to
+0.001 in the pinned validator. The saved validation NMS IoU is 0.7.
+Historical records cannot prove the exact winning epoch for every model.
+
+**Proposed tie rule.** Keep the earliest strictly highest finite validation
+score at full precision. Stop after 100 consecutive epochs without improvement
+or 300 total. Save the selected FP32 EMA state with a one-based epoch.
+Verify a replay with ties and an interrupted run. This prevents later tied
+saves or stripped epoch fields from changing the selection. Report this
+change from five-decimal detector validation returns and half-precision
+checkpoint storage. Test scores and grid maxima never enter that decision.
+
+## Offline Alliance environment
+
+**Decision.** Resolve the complete Linux Python 3.12 wheel set on a compatible
+staging host. Pin direct additions PyYAML 6.0.5 and ultralytics-thop 2.2.6.
+Freeze transitive builds and hashes. Use the distribution wheel, a fresh
+job-local environment and a single OpenCV provider. Record module versions,
+import paths, CUDA build, driver, GPU and precision.
+
+**Evidence and alternatives.** Earlier Python 3.10.13 and OpenCV 4.10 module
+support does not establish availability for Python 3.12. Verify the matched
+torchvision CUDA operators, NumPy 1.x ABI and Polars wheel. Prefer a clean
+offline install over a mounted environment requiring FUSE. Stage required
+fonts and replace any download-dependent AMP probe with a tested local
+expert check. Validate finite mixed-precision steps against FP32 before
+enabling AMP. Block full runs on incompatibility and document any proposed
+change to pins or precision for review.
