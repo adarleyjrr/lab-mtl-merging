@@ -174,14 +174,42 @@ Freeze transitive builds and hashes. Use the distribution wheel, a fresh
 job-local environment and a single OpenCV provider. Record module versions,
 import paths, CUDA build, driver, GPU and precision.
 
-**Evidence and alternatives.** Earlier Python 3.10.13 and OpenCV 4.10 module
-support does not establish availability for Python 3.12. Verify the matched
-torchvision CUDA operators, NumPy 1.x ABI and Polars wheel. Prefer a clean
-offline install over a mounted environment requiring FUSE. Stage required
-fonts and replace any download-dependent AMP probe with a tested local
-expert check. Validate finite mixed-precision steps against FP32 before
-enabling AMP. Block full runs on incompatibility and document any proposed
-change to pins or precision for review.
+### Narval staging verification (T044)
+
+On 2026-12-18 the staging check passed on Narval with StdEnv/2023,
+GCC 12.3 and CPython 3.12.4 on Linux x86-64. The experiment checkout was
+`3c1ba8b0ad14feebb1bd1adf11250fd993905000`. The default module Python
+search path excluded manylinux tags. Even with a reachable PyPI index,
+pip rejected the torch 2.6.0 wheel. The native index offered placeholder
+OpenCV packages without the required 4.10.0.84 distribution.
+
+Using the launcher's `PYTHONPATH=src` restored compatible manylinux tags.
+The scripts scope this setting and `PIP_CONFIG_FILE=/dev/null` to their
+own processes. Keep the module's original pip configuration for
+`avail_wheels`. All eight direct pins resolved unchanged. The 48 binary
+wheels matched PyPI's SHA-256 digests. The [Linux lock](../../deployment/alliance/expert_baselines.lock)
+has SHA-256 `d30e85c1d5eb5a1356fc49b53b8f8cf35df5dd7431e7fcc5c445c9b458b1449b`.
+
+A fresh scratch venv installed offline with hash checking and passed
+`pip check`, exact version and import checks, NumPy interchange, OpenCV
+PNG decoding and resizing, Polars and CPU NMS. Only opencv-python was
+present. Torch 2.6.0 and torchvision 0.21.0 both reported CUDA 12.4 builds.
+The staging check used one CPU thread and skipped bytecode compilation.
+The separate CPU Slurm job was cancelled while queued. Compute-node
+installation, the NVIDIA driver, CUDA NMS, AMP and GPU execution remain
+unverified until the cluster checks. Use the [reproduction steps](quickstart.md#recreate-the-alliance-runtime-t044)
+with a fresh venv and staged fonts.
+
+Controlled evidence keys are relative to the original `ENV_ROOT`. Keep
+the raw logs and host-specific access instructions in controlled storage.
+
+| Evidence key | SHA-256 |
+|---|---|
+| `t044/modules.txt` | `876108c492c561d90dd194a8e5cb6fd78b112528f8753ce8d41f6f4dddf8e7cb` |
+| `t044/wheels.sha256` | `aa0937cc660e11b85a68c6fd77e371c46970e6436a651e94d1564f5321b0bb32` |
+| `t044/pypi-verification.txt` | `49b433654e6cac11af9110a58ccd2ce3a8751809d04e050a777201b4acaeca7c` |
+| `t044/installed-staging.txt` | `ad4999d5af18e92012b91f74c09c295175a9fa4a56eb662bc3af6b2cb5dc2cab` |
+| `t044/staging.log` | `e090b10e207a37661ce32f91c8cddb74f42a8dd00c6fec9c4bbd4da734a3f7b7` |
 
 ### AMP smoke test
 

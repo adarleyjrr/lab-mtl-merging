@@ -19,6 +19,48 @@ all four [architecture comparisons](research.md#architecture-parity), paired
 start verification, negative-only batches, split rejection and selection
 replay. A failed check blocks real runs.
 
+## Recreate the Alliance runtime (T044)
+
+Start in a fresh shell at the repository root on a connected Linux x86-64
+staging host. On Narval, use the Python module below. The locked wheels
+provide OpenCV and the CUDA runtime libraries. The build needs no dataset,
+weights, GPU, development dependencies or active virtual environment.
+
+```bash
+module load StdEnv/2023 python/3.12.4
+export WHEELHOUSE="$(realpath ..)/wheelhouse"
+export ENV_ROOT="$(realpath ..)/environment"
+mkdir -p "$ENV_ROOT"
+set -o pipefail
+bash deployment/alliance/prepare_wheelhouse.sh 2>&1 | tee "$ENV_ROOT/prepare.log"
+```
+
+The [preparation script](../../deployment/alliance/prepare_wheelhouse.sh)
+requires a **new** external wheelhouse directory. If the T044 wheelhouse
+already exists, skip preparation and verify it directly. The script downloads
+the [locked Linux wheels](../../deployment/alliance/expert_baselines.lock)
+from PyPI and checks the [font hashes](../../deployment/alliance/fonts.sha256).
+Keep the binaries and logs outside Git. Use a new directory for a rebuild.
+Stop on any mismatch and review proposed pin changes before updating the lock.
+
+Run the [CPU verifier](../../deployment/alliance/verify_runtime.sh) with
+`WHEELHOUSE` and `ENV_ROOT` exported. Choose one of these commands. The first
+uses a temporary staging directory with space for a full installation.
+The second uses node-local storage in a CPU allocation.
+
+```bash
+TMPDIR="$ENV_ROOT" bash deployment/alliance/verify_runtime.sh 2>&1 | tee "$ENV_ROOT/verify.log"
+# Alternatively, with your Slurm account settings:
+sbatch --wait --output="$ENV_ROOT/verify-%j.log" deployment/alliance/verify_runtime.sh
+```
+
+Require a zero exit and `T044 offline CPU checks passed`. The verifier records
+the revision, modules, installed versions, import locations and CUDA builds.
+It checks the NumPy ABI, OpenCV image round trip, Polars and CPU NMS.
+See the [Narval evidence](research.md#narval-staging-verification-t044).
+The verifier deletes its temporary environment on exit. Keep the wheelhouse
+for subsequent jobs. GPU validation remains a separate gate.
+
 ## Prepare controlled inputs
 
 Set `EVIDENCE_ROOT` to a new controlled directory accessible to the jobs.
@@ -38,12 +80,13 @@ Confirm that the test package is separate and both start digests are recorded.
 
 ## Validate Alliance offline and run
 
-Provide a compatible hashed Linux wheelhouse in `WHEELHOUSE` and local
-Slurm account and resource settings. The launcher must create a clean venv,
-install the frozen runtime closure with `--no-index --find-links "$WHEELHOUSE"
---only-binary=:all: --require-hashes`, run `pip check` and record the package
-inventory. Set `YOLO_OFFLINE=true`, `YOLO_AUTOINSTALL=false` and a writable
-job-local `YOLO_CONFIG_DIR` before import.
+Use the verified wheelhouse and the same Python module in the submission
+shell. Export `EVIDENCE_ROOT` pointing at the prepared evidence directory.
+Supply account and resource settings locally. The [launcher](../../deployment/alliance/expert_baselines.slurm)
+and CPU verifier share the [offline installer](../../deployment/alliance/runtime.sh).
+It checks the external lock and fonts against the checkout, creates a fresh
+venv, installs only hashed binary wheels with `--no-index`, runs `pip check`
+and sets writable, offline Ultralytics configuration before import.
 
 ```sh
 job=deployment/alliance/expert_baselines.slurm

@@ -943,6 +943,48 @@ class Training(EvidenceTest):
 
 
 class Deployment(EvidenceTest):
+    def test_runtime_lock(self):
+        import subprocess
+
+        folder = Path("deployment/alliance")
+        for script in folder.glob("*.sh"):
+            subprocess.run(["bash", "-n", str(script)], check=True)
+        packages = {}
+        for line in (folder / "expert_baselines.lock").read_text().splitlines():
+            self.assertRegex(
+                line, r"^[a-z0-9.-]+==[a-z0-9.+-]+ --hash=sha256:[a-f0-9]{64}$"
+            )
+            name, pin = line.split()[0].split("==")
+            self.assertNotIn(name, packages)
+            packages[name] = pin
+        for path in (
+            "requirements/base.txt",
+            "requirements/models/yolo.txt",
+            "experiments/expert_baselines/requirements.txt",
+        ):
+            for line in Path(path).read_text().splitlines():
+                if "==" in line:
+                    name, pin = line.split("==")
+                    self.assertEqual(packages[name.lower()], pin)
+        self.assertEqual(
+            [p for p in packages if p.startswith("opencv-")], ["opencv-python"]
+        )
+        (self.root / "requirements.lock").write_text("changed\n")
+        result = subprocess.run(
+            ["bash", str(folder / "verify_runtime.sh")],
+            env={
+                **os.environ,
+                "WHEELHOUSE": str(self.root),
+                "SLURM_TMPDIR": str(self.root),
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("differ", result.stdout + result.stderr)
+        self.assertEqual(list(self.root.iterdir()), [self.root / "requirements.lock"])
+
     def test_launcher_failure(self):
         import subprocess
 
@@ -956,8 +998,8 @@ class Deployment(EvidenceTest):
             "WHEELHOUSE": str(wheels),
             "SLURM_JOB_ID": "17",
         }
-        (wheels / "requirements.lock").write_text(
-            "torch==2.6.0 --hash=sha256:" + "a" * 64 + "\n"
+        (wheels / "requirements.lock").write_bytes(
+            job.with_suffix(".lock").read_bytes()
         )
         stub = self.root / "python3.12"
         stub.write_text("""#!/bin/bash

@@ -22,29 +22,10 @@ mkdir -p "$durable/diagnostics"
 log=$(mktemp "$durable/diagnostics/job-$SLURM_JOB_ID.XXXXXXXX")
 mv "$log" "$log.log"
 exec >>"$log.log" 2>&1
-export YOLO_OFFLINE=true YOLO_AUTOINSTALL=false YOLO_CONFIG_DIR="$job/config"
-export PYTHONNOUSERSITE=1 PYTHONPATH=src PIP_NO_INDEX=1 PIP_DISABLE_PIP_VERSION_CHECK=1
-export PIP_CONFIG_FILE=/dev/null MPLCONFIGDIR="$job/matplotlib" CUBLAS_WORKSPACE_CONFIG=:4096:8
-export PYTHONHASHSEED=0
-mkdir "$YOLO_CONFIG_DIR" "$MPLCONFIGDIR" "$job/evidence"
-python3.12 -m venv "$job/venv"
+source deployment/alliance/runtime.sh
+install_expert_runtime "$job"
+mkdir "$job/evidence"
 python="$job/venv/bin/python"
-lock="$WHEELHOUSE/requirements.lock"
-# One pinned distribution per line, with one or more SHA-256 wheel hashes.
-if grep -Eqv '^[[:alnum:]_.-]+==[[:alnum:]_.+-]+( --hash=sha256:[a-fA-F0-9]{64})+$' "$lock"; then
-    echo "invalid wheel lock"
-    exit 1
-fi
-test -s "$lock"
-"$python" -m pip install --isolated --no-index --find-links "$WHEELHOUSE" --only-binary=:all: --require-hashes -r "$lock"
-"$python" -m pip check
-"$python" -m pip list --format=freeze
-for font in Arial.ttf Arial.Unicode.ttf; do
-    cp "$WHEELHOUSE/fonts/$font" "$YOLO_CONFIG_DIR/$font"
-done
-(cd "$YOLO_CONFIG_DIR" && sha256sum Arial.ttf Arial.Unicode.ttf) | cmp - "$WHEELHOUSE/fonts/SHA256SUMS"
-RUNTIME_DIGEST=$(cat "$lock" "$WHEELHOUSE/fonts/SHA256SUMS" | sha256sum | cut -d' ' -f1)
-export RUNTIME_DIGEST
 export EVIDENCE_ROOT="$job/evidence"
 transfer=("$durable" "$EVIDENCE_ROOT" "$1" "${3:-}")
 "$python" -m experiments.expert_baselines.alliance stage "${transfer[@]}"
