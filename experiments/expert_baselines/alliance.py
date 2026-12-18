@@ -154,6 +154,11 @@ def stage(src, dest, mode, expert):
             if mode == "smoke"
             else manifest["frames"]
         )
+        if "archive" in manifest:
+            from .yolo_archive import unpack
+
+            unpack(src, dest, role, manifest, frames, sample=mode == "smoke")
+            continue
         for frame in frames:
             send(frame["image"])
             send(frame["label"])

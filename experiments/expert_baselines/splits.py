@@ -225,6 +225,11 @@ def verify_package(store, ref, role):
     frames = manifest["frames"]
     if manifest["role"] != role or not frames:
         raise ValueError("invalid split role")
+    if "archive" in manifest:
+        from .yolo_archive import verify_frames
+
+        verify_frames(store, role, manifest)
+        return frames
     for frame in frames:
         fid = identifier(versioned(frame)["frame_id"])
         prefix = f"splits/{role}"

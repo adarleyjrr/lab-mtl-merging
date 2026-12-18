@@ -1087,3 +1087,136 @@ exit 27
                 {"status": "smoke", "checkpoint": {"key": "smoke/check.pt"}},
                 "compact_presence",
             )
+
+
+class ArchiveImport(EvidenceTest):
+    def archive(self, extra=None):
+        import io
+        import tarfile
+
+        import cv2
+
+        from experiments.expert_baselines.yolo_archive import ROOTS
+
+        source = self.root / "source.tar"
+        with tarfile.open(source, "w") as tar:
+
+            def add(name, raw):
+                info = tarfile.TarInfo("./" + name)
+                info.size = len(raw)
+                tar.addfile(info, io.BytesIO(raw))
+
+            for i, ((root, split), role) in enumerate(ROOTS.items()):
+                for j in range(2):
+                    stem = f"frames_20200101_clip_{i}_1234_image_{j:04}"
+                    prefix = f"{root}/{split}"
+                    add(
+                        f"{prefix}/labels/{stem}.txt",
+                        b"0 0.5 0.5 0.25 0.25\n" * 2 if j else b"",
+                    )
+                    add(
+                        f"{prefix}/images/{stem}.jpg",
+                        cv2.imencode(".jpg", np.zeros((32, 64, 3), np.uint8))[
+                            1
+                        ].tobytes(),
+                    )
+                add(f"{prefix}/labels.cache", b"ignored")
+                add(f"{prefix}/images/._{stem}.jpg", b"ignored")
+                add(f"{prefix}/.DS_Store", b"ignored")
+            if extra:
+                add(*extra)
+        return source
+
+    def test_import_and_stage(self):
+        from experiments.expert_baselines import alliance, splits
+        from experiments.expert_baselines import yolo_archive as adapter
+        from experiments.expert_baselines.__main__ import config
+        from experiments.expert_baselines.models import starts
+        from experiments.expert_baselines.records import Store
+
+        store = Store(self.root)
+        cfg = config()
+        for role in ("train", "validation", "test"):
+            cfg["split"]["expected"][role][:3] = [2, 1, 1]
+        source = self.archive()
+        adapter.convert(source, store)
+        with self.assertRaises(FileExistsError):
+            adapter.convert(source, store)
+
+        with self.assertRaisesRegex(ValueError, "frames/positive/negative"):
+            adapter.prepare(store, config())
+        with self.assertRaises(FileNotFoundError):
+            adapter.prepare(store, cfg)
+        self.assertFalse(store.path("splits").exists())
+        cfg["source"]["yolov8n"] = store.write("inputs/yolov8n.pt", {})["sha256"]
+
+        def fake_start(store, cfg, kind):
+            prefix = f"starts/{kind}"
+            return store.write(
+                prefix + "/pair.json",
+                {
+                    "backbone": store.write(prefix + "/backbone.pt", {}),
+                    "models": {
+                        name: {"initial": store.write(prefix + "/" + name + ".pt", {})}
+                        for name in cfg["experts"]
+                        if name.startswith(kind)
+                    },
+                },
+            )
+
+        with patch.object(starts, "create", side_effect=fake_start):
+            adapter.prepare(store, cfg)
+        inventory = store.read("inventory.json")
+        store.write("smoke/pass.json", {"passed": True})
+        local = Store(store.fresh("scratch"))
+        with (
+            patch.object(alliance, "check_runtime"),
+            patch.object(alliance, "config", return_value=cfg),
+            patch("experiments.expert_baselines.train.preflight"),
+        ):
+            alliance.stage(store, local, "train", "compact_presence")
+        self.assertFalse(local.path("splits/test").exists())
+        self.assertFalse(local.path("archives/test.tar").exists())
+        for role in ("train", "validation"):
+            ref = inventory["splits"][role]
+            self.assertEqual(store.read(ref)["removed"], 1)
+            frames = splits.verify_package(local, ref, role)
+            self.assertEqual([len(f["labels"]) for f in frames], [0, 1])
+            self.assertEqual(
+                local.verify(frames[1]["label"]).read_bytes(),
+                b"0 0.5 0.5 0.25 0.25\n" * 2,
+            )
+        smoke = Store(store.fresh("smoke-scratch"))
+        with (
+            patch.object(alliance, "check_runtime"),
+            patch.object(alliance, "config", return_value=cfg),
+        ):
+            alliance.stage(store, smoke, "smoke", None)
+        self.assertFalse(smoke.path("archives").exists())
+        self.assertFalse(smoke.path("splits/test").exists())
+        self.assertEqual(len(list(smoke.path("splits/train/images").iterdir())), 2)
+        store.path("archives/train.tar").write_bytes(b"bad")
+        with self.assertRaises(ValueError):
+            adapter.unpack(
+                store,
+                Store(store.fresh("retry")),
+                "train",
+                store.read(inventory["splits"]["train"]),
+                frames,
+            )
+
+    def test_invalid_archives(self):
+        from experiments.expert_baselines import yolo_archive as adapter
+        from experiments.expert_baselines.records import Store
+
+        store = Store(self.root)
+        root = "ltdv2_vehicle_6p25_yolo_train_val"
+        for name in [
+            "../bad",
+            f"{root}/train/images/frames_20200101_clip_0_1234_image_0001.jpg",
+            f"{root}/val/labels/frames_20200101_clip_0_1234_image_0009.txt",
+            f"{root}/train/labels/frames_20200101_clip_0_1234_image_0005.txt",
+        ]:
+            with self.assertRaises(ValueError):
+                adapter.convert(self.archive((name, b"")), store)
+            self.assertFalse(store.path("archives").exists())

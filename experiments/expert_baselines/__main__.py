@@ -79,7 +79,10 @@ def dispatch(args, store, cfg):
 
         return run(store, cfg, args.expert)
     if args.stage == "prepare":
-        from .splits import prepare
+        if args.from_yolo:
+            from .yolo_archive import prepare
+        else:
+            from .splits import prepare
 
         return prepare(store, cfg)
     if args.stage == "score":
@@ -103,6 +106,8 @@ def main(argv=None):
             p = sub.add_parser(name, allow_abbrev=False)
             if name in ("train", "export"):
                 p.add_argument("--expert", choices=IDS, required=True)
+            elif name == "prepare":
+                p.add_argument("--from-yolo", action="store_true")
             elif name == "score":
                 p.add_argument("--out", required=True)
             elif name == "report":
