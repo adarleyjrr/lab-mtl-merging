@@ -147,9 +147,15 @@ missing, extra or duplicate frame, including on the separate rectangular pass.
   conclusions to whole profiles at one seed. Record the finding, limitations
   and explicit disposition at closeout, including an inconclusive outcome.
 
-## Decisions for review
+## Approved protocol decisions
 
-Review the proposed training subset, the two test geometries and the
-checkpoint tie rule in [research](research.md). The original split manifest,
-exact evaluation environment and per-batch shapes are unavailable. Cluster
-wheels, model parity and actual results require implementation evidence.
+- Use the [stratified reconstruction](research.md#split-reconstruction) to
+  sample 6.25% of the remaining training pool by vehicle presence.
+- Use [square inputs](contracts/scoring.md#geometry) for matched comparisons
+  and a separate rectangular pass for the standard detector paper comparison.
+- Select the [earliest epoch](research.md#training-and-selection) attaining
+  the highest finite validation score at full precision.
+
+These choices define the new runs. The original split manifest, exact
+evaluation environment and per-batch shapes remain unavailable. Cluster
+compatibility, model parity and results still require implementation evidence.

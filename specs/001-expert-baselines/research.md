@@ -182,3 +182,22 @@ fonts and replace any download-dependent AMP probe with a tested local
 expert check. Validate finite mixed-precision steps against FP32 before
 enabling AMP. Block full runs on incompatibility and document any proposed
 change to pins or precision for review.
+
+### AMP smoke test
+
+These are engineering tolerances for the new Alliance runs. For each expert,
+compare FP16 automatic mixed precision (AMP) with FP32 on the same GPU.
+Restore identical starting weights, buffers, optimizer and RNG state for
+each pass. Reuse the same transformed training batch. Compare raw logits
+before thresholding or NMS and losses before gradient scaling.
+
+| Quantity | Relative tolerance | Absolute tolerance |
+|---|---:|---:|
+| Raw logits and total training loss | 0.01 | 0.001 |
+| Each loss component | 0.02 | 0.001 |
+
+Require finite values and elementwise
+`abs(AMP - FP32) <= atol + rtol * abs(FP32)`. Check finite gradients after
+unscaling and a completed optimizer step with finite parameters in both
+passes. A skipped update fails the check. Record discrepancies and block
+full runs on failure. Keep the CPU FP32 architecture tolerances unchanged.

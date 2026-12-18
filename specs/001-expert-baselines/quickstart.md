@@ -50,16 +50,38 @@ job=deployment/alliance/expert_baselines.slurm
 sbatch --wait "$job" smoke
 ```
 
-Proceed only after image decoding, CUDA NMS, forward/backward, AMP checks,
+Proceed only after image decoding, CUDA NMS, forward/backward, [AMP checks](research.md#amp-smoke-test),
 validation, checkpoint reload and durable copy pass offline. No test package
-is needed for this check. Run the following from the same submission shell.
-Each stage waits for the preceding jobs to succeed.
+is needed for this check. Train all four experts from the same submission
+shell with the test package inaccessible.
 
 ```sh
-for stage in train export; do
-  for id in standard_detection standard_presence compact_detection compact_presence; do
-    sbatch --wait "$job" "$stage" --expert "$id" || exit 1
-  done
+for id in standard_detection standard_presence compact_detection compact_presence; do
+  sbatch --wait "$job" train --expert "$id" || exit 1
+done
+```
+
+## Verify and freeze checkpoint selections
+
+For each expert, check the [run and selection records](data-model.md#evidence-chain)
+against the Slurm outcomes, completed epochs and stop reason. Confirm that
+both initial backbone digests in each pair match the saved start.
+
+Replay [selection](research.md#training-and-selection) from validation history
+alone. Use mAP50–95 for detection and balanced accuracy at 0.5 for presence.
+Keep the earliest epoch attaining the highest finite score at full precision.
+Record the metric and value, tie rule, selected epoch, total epochs trained,
+history digest and selected FP32 EMA checkpoint key and SHA-256. Verify the
+hash, reload the checkpoint and record whether replay matched the selection.
+
+If any check fails, mark the run incomplete and stop. Freeze all four
+verified selections before making the test package available for export.
+
+## Export held-out predictions
+
+```sh
+for id in standard_detection standard_presence compact_detection compact_presence; do
+  sbatch --wait "$job" export --expert "$id" || exit 1
 done
 ```
 
