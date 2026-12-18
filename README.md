@@ -42,7 +42,7 @@ make setup
 make check
 ```
 
-Setup creates or reuses `.venv` and installs the development tools and all
+Setup creates or reuses `.venv` and installs the development tools, YOLO and all
 experiment requirements. Rerun it after dependency changes. Select
 `.venv/bin/python` in your editor. Make commands work without activation.
 
@@ -65,13 +65,17 @@ test module. Use the full checks before finishing Python changes.
 
 ## Dependencies
 
-- `requirements/base.txt` pins common runtime packages.
-- Each model file, such as `requirements/models/yolo.txt`, includes
+- [base.txt](requirements/base.txt) pins common runtime packages.
+- Each model file, such as [yolo.txt](requirements/models/yolo.txt), includes
   `-r ../base.txt` and pins the model's additional dependencies.
 - Each experiment has a file like `experiments/<name>/requirements.txt`.
   Include one `-r ../../requirements/models/<model>.txt` line per model and add
   any experiment-specific pins. Paths are relative to the including file.
 - [dev.txt](requirements/dev.txt) pins the development tools separately.
+
+The YOLO smoke test builds YOLOv8n from the architecture YAML bundled with
+Ultralytics and runs a CPU prediction on a synthetic image. It needs no
+source checkout, dataset or pretrained weights.
 
 The Makefile discovers `experiments/<name>/requirements.txt` automatically.
 Use a Python module name for each experiment and put its regression tests in

@@ -1,0 +1,5 @@
+-r ../base.txt
+
+ultralytics==8.4.82
+opencv-python==4.10.0.84
+polars==0.20.19
