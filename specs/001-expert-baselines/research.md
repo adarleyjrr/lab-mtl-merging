@@ -317,6 +317,13 @@ gradient clipping for FP32 training. The one-batch smoke test still requires a
 successful optimizer step. A fresh smoke run is required for the changed code
 hash before training can resume.
 
+After the revised smoke run passed, four independent training jobs completed
+on Narval. The controlled archives `detection-results.tar` and
+`presence-results.tar` retain the complete starting models, job records,
+validation histories, epoch snapshots and selected EMA checkpoints. See the
+[four-expert verification](#four-expert-selection-freeze-t048) for the epoch
+totals, scheduler outcomes and selection evidence.
+
 ### Presence checkpoint verification (T048, partial)
 
 On 2026-12-19, replaying all 533 saved epoch records with the training
@@ -346,3 +353,34 @@ The controlled archive `presence-results.tar` has recorded SHA-256
 Each `runs/<expert>/selection.json` references its run and checkpoint.
 T048 remains open for detection replay, cross-task verification of observed
 starts and the four-selection freeze before held-out evaluation.
+
+### Four-expert selection freeze (T048)
+
+All four training retries completed with Slurm exit code `0:0`. Each original
+attempt had an incomplete attempt record and exit code `1:0`. The retry
+records reconcile with the scheduler and the epoch histories. The table gives
+validation mAP50–95 for detection and balanced accuracy at 0.5 for presence.
+
+| Expert | Selected epoch | Epochs trained | Validation score | Stop reason | Elapsed |
+|---|---:|---:|---:|---|---|
+| Standard detection | 178 | 278 | 0.6422039279441168 | Patience (100 epochs) | 10:59:26 |
+| Standard presence | 133 | 233 | 0.9442520886103746 | Patience (100 epochs) | 07:17:28 |
+| Compact detection | 263 | 300 | 0.4239674724539003 | Epoch budget | 10:37:01 |
+| Compact presence | 238 | 300 | 0.9166751720368229 | Epoch budget | 07:37:47 |
+
+Validation-only replay verified all 1,111 epoch records, including history
+links, run identity, protocol and coverage of 43,850 frames per epoch. Each
+selected checkpoint passed its SHA-256 check, loaded strictly on CPU and
+matched the EMA state in its winning snapshot. Within both profiles, the
+two training runs recorded the same initial backbone digest as the prepared
+start. These checks used the archived training evidence.
+
+| Detection expert | Selected checkpoint SHA-256 |
+|---|---|
+| Standard | `52b80de3096b6991f5d5ae634a0eea07e26eeb809c0df5e57f8e8eac9e6c4381` |
+| Compact | `cffc356548fb1c75f394a8b78f8a76938a3569176b19c40588882c1bada5a7fa` |
+
+The controlled `frozen.json` binds all four selection file hashes. Its file
+SHA-256 is `167e4217361daee84978a17c53923f0ff486089076617789713ef9fab25d6fcb`.
+The full `detection-results.tar` archive was verified after transfer against
+the Narval SHA-256 of `01f888e0ac8721f599ffdecb1bb17a490e983e9e22acb95ed593b67e48a8e365`.
