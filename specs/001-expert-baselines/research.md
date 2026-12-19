@@ -316,3 +316,33 @@ scale. The reimplementation now follows that behavior and keeps strict
 gradient clipping for FP32 training. The one-batch smoke test still requires a
 successful optimizer step. A fresh smoke run is required for the changed code
 hash before training can resume.
+
+### Presence checkpoint verification (T048, partial)
+
+On 2026-12-19, replaying all 533 saved epoch records with the training
+code reproduced both selections exactly. The metric is validation balanced
+accuracy at a probability threshold of 0.5. The earliest full-precision
+maximum wins. Replay used recorded scores without rerunning inference.
+
+| Expert | Selected epoch | Epochs trained | Validation BA | Stop reason | Slurm elapsed |
+|---|---:|---:|---:|---|---|
+| Standard presence | 133 | 233 | 0.9442520886103746 | 100 epochs without improvement | 07:17:28 |
+| Compact presence | 238 | 300 | 0.9166751720368229 | Epoch budget | 07:37:47 |
+
+Both successful retries have matching running and stopped attempt records
+and Slurm outcomes of `COMPLETED` with exit code `0:0`. Each epoch covered
+43,850 validation frames. The history digests and links, smoke inputs, run
+configuration and recorded initial backbone hashes matched the prepared
+evidence. Both selected FP32 EMA checkpoints matched their winning epoch
+snapshots and loaded strictly into fresh CPU models.
+
+| Expert | Selected checkpoint SHA-256 |
+|---|---|
+| Standard presence | `3efd0fd03966c05176ae84b066a709811bef061595f2c2751439aa76ca9628cf` |
+| Compact presence | `845ef61e98bc0a96eede62233bf1a9998f51e5557512ec41df9d4c9991b97711` |
+
+The controlled archive `presence-results.tar` has recorded SHA-256
+`41a8dacbb2eb5cb7e46faecf78b55643f511c6d262828483b152e063c6309521`.
+Each `runs/<expert>/selection.json` references its run and checkpoint.
+T048 remains open for detection replay, cross-task verification of observed
+starts and the four-selection freeze before held-out evaluation.
