@@ -228,8 +228,11 @@ class Trainer:
                 "last_update"
             ] >= accumulate or first + batch_size >= len(order):
                 self.scaler.unscale_(self.optimizer)
+                # Let GradScaler skip overflowing AMP updates and lower its scale.
                 nn.utils.clip_grad_norm_(
-                    self.model.parameters(), 10.0, error_if_nonfinite=True
+                    self.model.parameters(),
+                    10.0,
+                    error_if_nonfinite=not self.scaler.is_enabled(),
                 )
                 self.scaler.step(self.optimizer)
                 self.scaler.update()

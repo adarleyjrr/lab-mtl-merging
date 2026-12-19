@@ -300,3 +300,19 @@ manifests and each pair to its shared start.
 | Code | `41c75f101e251a709d8e55ad9d07c7fda8e6c955bb62fe5392f949a50e1ca423` |
 | Configuration | `1cdcc18efad762675ff7055aa8485ff3649be404257773958a9a212ee84310b6` |
 | Runtime build | `0a84f42301d90173012974bd26a839cb4f4fcebb1754c2b5249a5699b4a2bd4f` |
+
+### Training AMP recovery (T047)
+
+All four initial Narval training jobs passed staging, then stopped during
+gradient clipping with a non-finite norm. None produced a selected checkpoint.
+The smoke run uses an initial AMP loss scale of 128, while training uses
+PyTorch's default of 65,536. Overflow at the higher scale is consistent with
+the failure. The logs did not capture the gradients or the affected batch.
+
+The historical trainer inherited Ultralytics' optimizer step. During AMP
+training, clipping allows GradScaler to use the non-finite gradient flag
+recorded by unscaling, skip the affected optimizer update and lower the loss
+scale. The reimplementation now follows that behavior and keeps strict
+gradient clipping for FP32 training. The one-batch smoke test still requires a
+successful optimizer step. A fresh smoke run is required for the changed code
+hash before training can resume.
