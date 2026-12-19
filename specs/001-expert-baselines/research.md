@@ -266,5 +266,37 @@ verified T044 runtime. Its largest raw-logit absolute error exceeded the
 elementwise allowance by 0.00887820404022932. The emitted message omitted
 the expert, tensor location and number of failing elements. That attempt used the
 original hard threshold. After reviewing the failure, the researcher
-approved reporting finite deviations as warnings. T046 remains open
-pending a passing four-expert smoke run under the revised rule.
+approved reporting finite deviations as warnings.
+
+On 2026-12-18 the operator reported a successful offline Narval run under
+the revised rule. Slurm recorded `COMPLETED` with exit code `0:0` in 1m51s
+with 16 GiB requested and 7,649,252 KiB peak batch RSS. The durable
+`smoke/pass.json` reported `passed: true` and all four expert checks passed.
+The run used only training and validation samples from the historical
+archives. It passed image decoding, CUDA NMS, finite forward and backward
+passes, validation, checkpoint reload and verified publication. Smoke
+outputs are ineligible for model selection.
+
+The training batch produced these finite FP16 AMP deviations from FP32.
+Standard presence had no warnings. Counts refer to tensor elements.
+
+| Expert | Tensor | Outside tolerance | Largest excess |
+|---|---|---:|---:|
+| Standard detection | Box logits | 47 / 262,144 | 0.008878 |
+| Compact detection | Box logits | 16,785 / 102,400 | 0.085036 |
+| Compact detection | Class logits | 13 / 1,600 | 0.029250 |
+| Compact presence | Presence logits | 1 / 16 | 0.000666 |
+
+The run used Python 3.12.4, CUDA 12.4 and the verified T044 build.
+The controlled `smoke/environment.json` records the GPU, driver, module
+locations and precision. Each expert's `checks.json` retains warning details.
+The pass record links all four experts to the same training and validation
+manifests and each pair to its shared start.
+
+| Evidence | SHA-256 |
+|---|---|
+| Pass record (`record_sha256`) | `2f0da0c8eb3d62912bd8fbc7ab6c62ddad1f53a52622fbb6e51ffbf8edd640fc` |
+| Hardware and environment file | `70b08e8a5f45a2412f2e67787d10d5f0a55ef99efd981a82bb033afb92fa803d` |
+| Code | `41c75f101e251a709d8e55ad9d07c7fda8e6c955bb62fe5392f949a50e1ca423` |
+| Configuration | `1cdcc18efad762675ff7055aa8485ff3649be404257773958a9a212ee84310b6` |
+| Runtime build | `0a84f42301d90173012974bd26a839cb4f4fcebb1754c2b5249a5699b4a2bd4f` |
