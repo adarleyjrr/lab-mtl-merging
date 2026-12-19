@@ -94,7 +94,10 @@ sbatch --wait "$job" smoke
 ```
 
 Proceed only after image decoding, CUDA NMS, forward/backward, [AMP checks](research.md#amp-smoke-test),
-validation, checkpoint reload and durable copy pass offline. No test package
+validation, checkpoint reload and durable copy pass offline. Finite AMP
+deviations above tolerance produce warnings in the job log and per-expert
+`checks.json`. The pass record lists affected experts under `amp_warnings`.
+No test package
 is needed for this check. Train all four experts from the same submission
 shell with the test package inaccessible.
 

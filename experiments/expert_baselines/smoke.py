@@ -1,6 +1,7 @@
 """Local AMP probe. Smoke outputs never enter an expert's run directory."""
 
 import copy
+import logging
 import subprocess
 import sys
 from pathlib import Path
@@ -15,7 +16,8 @@ from .records import digest, state_digest
 from .splits import inputs
 
 
-def compare(fp32, amp, tolerance):
+def compare(fp32, amp, tolerance, *, expert="smoke"):
+    warnings = {}
     errors = {}
     for key, base in fp32.items():
         prefix = "component_" if key == "components" else ""
@@ -25,15 +27,36 @@ def compare(fp32, amp, tolerance):
             or not torch.isfinite(base).all()
             or not torch.isfinite(value).all()
         ):
-            raise FloatingPointError(f"invalid {key}")
+            raise FloatingPointError(f"{expert}: invalid {key}")
         delta = (value - base).abs()
         limit = tolerance[prefix + "atol"] + tolerance[prefix + "rtol"] * base.abs()
         if (delta > limit).any():
-            raise FloatingPointError(
-                f"AMP {key} exceeded tolerance by {float((delta - limit).max())}"
+            excess = delta - limit
+            index = (
+                tuple(
+                    int(i) for i in torch.unravel_index(excess.argmax(), excess.shape)
+                )
+                if excess.ndim
+                else ()
+            )
+            warnings[key] = {
+                "count": int((excess > 0).sum()),
+                "total": base.numel(),
+                "index": list(index),
+                "fp32": float(base[index]),
+                "amp": float(value[index]),
+                "abs_error": float(delta[index]),
+                "allowed": float(limit[index]),
+                "excess": float(excess[index]),
+            }
+            logging.getLogger(__name__).warning(
+                "%s AMP %s outside tolerance on smoke training batch: %s",
+                expert,
+                key,
+                warnings[key],
             )
         errors[key] = float(delta.max())
-    return errors
+    return errors, warnings
 
 
 def step(model, batch, cfg, amp):
@@ -45,9 +68,9 @@ def step(model, batch, cfg, amp):
         output = model(batch["img"])
         loss, parts = train.loss(model, output, batch, cfg["training"])
         logits = (
-            torch.cat([output["boxes"], output["scores"]], dim=1)
+            {"box_logits": output["boxes"], "class_logits": output["scores"]}
             if model.task == "detection"
-            else output
+            else {"presence_logits": output}
         )
     scaler.scale(loss).backward()
     scaler.unscale_(optimizer)
@@ -61,7 +84,7 @@ def step(model, batch, cfg, amp):
     ):
         raise FloatingPointError("skipped or invalid optimizer step")
     return {
-        "logits": logits.detach().float(),
+        **{key: value.detach().float() for key, value in logits.items()},
         "loss": loss.detach().float(),
         "components": parts.detach().float(),
     }
@@ -119,6 +142,7 @@ def run(store, cfg):
     hardware = store.write("smoke/environment.json", details)
     refs = {name: inputs(inventory, name) for name in cfg["experts"]}
     checks = {}
+    amp_warnings = {}
     for expert, ref in refs.items():
         train.seed(cfg["training"])
         pair = store.read(ref["start"])
@@ -136,7 +160,9 @@ def run(store, cfg):
         baseline = step(copy.deepcopy(model), batch, cfg, False)
         train.restore_rng(rng)
         amp = step(model, batch, cfg, True)
-        errors = compare(baseline, amp, cfg["amp_check"])
+        errors, warnings = compare(baseline, amp, cfg["amp_check"], expert=expert)
+        if warnings:
+            amp_warnings[expert] = list(warnings)
         score, count = train.validate(model, store, val, cfg, "cuda")
         ref_reload = reload(store, model, cfg)
         store.write(
@@ -144,6 +170,7 @@ def run(store, cfg):
             {
                 "status": "smoke",
                 "max_absolute_errors": errors,
+                "amp_warnings": warnings,
                 "validation": score,
                 "coverage": count,
                 "reload": ref_reload,
@@ -159,6 +186,7 @@ def run(store, cfg):
             "hardware": hardware,
             "inputs": refs,
             "checks": checks,
+            "amp_warnings": amp_warnings,
             "passed": True,
         },
     )

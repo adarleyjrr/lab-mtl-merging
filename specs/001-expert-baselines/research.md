@@ -224,11 +224,14 @@ before thresholding or NMS and losses before gradient scaling.
 | Raw logits and total training loss | 0.01 | 0.001 |
 | Each loss component | 0.02 | 0.001 |
 
-Require finite values and elementwise
-`abs(AMP - FP32) <= atol + rtol * abs(FP32)`. Check finite gradients after
-unscaling and a completed optimizer step with finite parameters in both
-passes. A skipped update fails the check. Record discrepancies and block
-full runs on failure. Keep the CPU FP32 architecture tolerances unchanged.
+For each tensor, warn when any finite element satisfies
+`abs(AMP - FP32) > atol + rtol * abs(FP32)`. Record the expert, affected
+tensor, count, worst index, both values, absolute error, allowance and excess.
+Continue validation, reload and subsequent experts. A run with only these
+warnings passes the AMP check. Require matching shapes and finite outputs,
+losses, unscaled gradients and updated parameters in both passes. Missing
+gradients and skipped updates fail the check. CPU FP32 architecture parity
+still requires the original tolerances.
 
 ### Narval archive preparation (T045)
 
@@ -254,3 +257,14 @@ Archive-based preparation is complete. T045's independent public-release
 audit remains open. It uses numeric frame IDs for the remaining pool and
 three splits. Comparing these with archive membership requires mapping the
 archived filename stems to release IDs.
+
+### Narval GPU smoke attempts (T046)
+
+The first attempt exhausted its 256 MiB host-memory allocation during input
+staging. The retry reached the FP32 versus FP16 AMP comparison using the
+verified T044 runtime. Its largest raw-logit absolute error exceeded the
+elementwise allowance by 0.00887820404022932. The emitted message omitted
+the expert, tensor location and number of failing elements. That attempt used the
+original hard threshold. After reviewing the failure, the researcher
+approved reporting finite deviations as warnings. T046 remains open
+pending a passing four-expert smoke run under the revised rule.

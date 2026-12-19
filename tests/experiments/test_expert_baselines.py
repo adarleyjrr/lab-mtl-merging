@@ -1090,22 +1090,42 @@ exit 27
             "loss": torch.ones(1),
             "components": torch.ones(3),
         }
-        smoke.compare(
+        _, warnings = smoke.compare(
             baseline,
             dict(baseline, components=torch.full((3,), 1.015)),
             cfg["amp_check"],
         )
-        for key, value in [
-            ("logits", 1.012),
-            ("components", 1.022),
-            ("loss", float("nan")),
-        ]:
+        self.assertEqual(warnings, {})
+        for key, value in (
+            ("logits", torch.ones(1)),
+            ("loss", torch.tensor([float("nan")])),
+            ("components", torch.full((3,), float("inf"))),
+        ):
             with self.assertRaises(FloatingPointError):
                 smoke.compare(
-                    baseline,
-                    dict(baseline, **{key: torch.full_like(baseline[key], value)}),
-                    cfg["amp_check"],
+                    baseline, dict(baseline, **{key: value}), cfg["amp_check"]
                 )
+        with self.assertLogs(smoke.__name__, level="WARNING") as log:
+            errors, warnings = smoke.compare(
+                {
+                    "presence_logits": torch.ones(2),
+                    "loss": torch.tensor(1.0),
+                    "components": torch.ones(3),
+                },
+                {
+                    "presence_logits": torch.tensor([1.0, 1.5]),
+                    "loss": torch.tensor(2.0),
+                    "components": torch.full((3,), 1.022),
+                },
+                cfg["amp_check"],
+                expert="compact_presence",
+            )
+        self.assertIn("compact_presence", log.output[0])
+        self.assertEqual(errors["presence_logits"], 0.5)
+        self.assertEqual(warnings["presence_logits"]["count"], 1)
+        self.assertEqual(warnings["presence_logits"]["index"], [1])
+        self.assertEqual(warnings["loss"]["index"], [])
+        self.assertEqual(warnings["components"]["count"], 3)
         model = build("compact_presence", cfg)
         batch = {"img": torch.rand(2, 3, 160, 160), "batch_idx": torch.tensor([0])}
         original = train.rng_state("cpu")

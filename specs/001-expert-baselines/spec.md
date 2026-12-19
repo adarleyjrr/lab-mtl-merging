@@ -100,7 +100,10 @@ labels, then trace each score to its checkpoint and settings.
   300-epoch cap and patience of 100 epochs. Disable mosaic, mixup and
   copy-paste. Retain color, geometric and flip augmentations. Record actual epochs and select
   each checkpoint by its task's validation metric. Keep test data out of
-  training, tuning and selection.
+  training, tuning and selection. During GPU smoke testing, record finite
+  AMP versus FP32 tolerance exceedances as warnings and continue through
+  validation, checkpoint reload and the remaining experts. Fail on shape
+  mismatches, nonfinite values, missing gradients or skipped updates.
 - **FR-005** — Score detections using mAP over IoU 0.50–0.95 in steps of 0.05,
   with confidence filter 0.2 and non-maximum suppression IoU 0.3. Report
   presence balanced accuracy (BA) at 0.5 and ROC-AUC for both classifiers.
